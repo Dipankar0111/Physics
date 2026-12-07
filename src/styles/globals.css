@@ -1,0 +1,77 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  :root {
+    --bg-parchment: #F6F2E9;
+    --bg-parchment-elevated: #FBF9F4;
+    --bg-parchment-muted: #EDE6D6;
+    --ink-charcoal: #141414;
+    --ink-muted: #57524A;
+    --border-ink: rgba(20, 20, 20, 0.14);
+    --accent-crimson: #B8332A;
+    --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--bg-parchment);
+    color: var(--ink-charcoal);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-parchment);
+    color: var(--ink-charcoal);
+    overflow-x: hidden;
+  }
+}
+
+.font-serif-display {
+  font-family: var(--font-serif);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+}
+
+/* Subtle architectural parchment grid */
+.parchment-grid {
+  background-color: var(--bg-parchment);
+  background-image:
+    linear-gradient(to right, rgba(20, 20, 20, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 20, 20, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+/* Halftone dot-matrix texture overlay */
+.halftone-dots {
+  background-image: radial-gradient(rgba(20, 20, 20, 0.14) 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+
+/* Crisp KaTeX overrides for editorial ink */
+.katex {
+  color: inherit;
+  font-size: 1.04em;
+}
+
+.katex-display {
+  margin: 0.75rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-parchment);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(20, 20, 20, 0.22);
+  border-radius: 9999px;
+}
