@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Lightbulb,
   RotateCcw,
+  Search,
   Sparkles,
   XCircle,
 } from 'lucide-react';
@@ -17,12 +18,14 @@ import type {
   DifficultyLevel,
   EndSemPaper,
   EquationEntry,
+  PartId,
   PhysicsDataset,
-} from '../data/physicsData';
+} from '../data/physicsTypes';
 import { ALL_END_SEM_PAPERS } from '../data/mockPapersData';
 import { EditorialProse, EquationRenderer, KatexFormula } from './EquationRenderer';
-import { ExampleSimulationCanvas } from './simulations/ExampleSimulationCanvas';
+import { TopicExampleSimulator } from './simulations/TopicExampleSimulator';
 import { EditorialAiTutor } from './EditorialAiTutor';
+import { InlineChapterAiTutor } from './InlineChapterAiTutor';
 
 interface PhysicsWorkspaceProps {
   dataset: PhysicsDataset;
@@ -37,6 +40,12 @@ const LEVEL_BADGE_STYLES: Record<DifficultyLevel, string> = {
   INTERMEDIATE: 'border-amber-700/25 bg-amber-50 text-amber-800',
   ADVANCED: 'border-[#B8332A]/30 bg-[#B8332A]/10 text-[#B8332A]',
 };
+
+const PART_SECTIONS: { part: PartId; title: string }[] = [
+  { part: 'PART A', title: 'Mathematics and Classical Mechanics' },
+  { part: 'PART B', title: 'Rotational Mechanics and Engineering Mechanisms' },
+  { part: 'PART C', title: 'Material Science' },
+];
 
 export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
   dataset,
@@ -53,8 +62,9 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
     dataset.chapters[0]?.topics[0]?.id || ''
   );
 
-  // Equations filter state
+  // Equations filter & search state
   const [selectedDomain, setSelectedDomain] = useState<string>('All');
+  const [eqSearch, setEqSearch] = useState('');
 
   // End-Sem Practice Engine state
   const [selectedPaperId, setSelectedPaperId] = useState<string>(ALL_END_SEM_PAPERS[0].id);
@@ -103,15 +113,39 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
     currentChapter?.topics.find((t) => t.id === selectedTopicId) ||
     currentChapter?.topics[0];
 
-  const linkedEquations: EquationEntry[] = (currentTopic?.keyEquations || [])
-    .map((id) => dataset.equations.find((e) => e.id === id))
-    .filter((e): e is EquationEntry => Boolean(e));
+  const totalSubtopics = dataset.chapters.reduce((acc, ch) => acc + ch.topics.length, 0);
 
-  const domains = ['All', ...Array.from(new Set(dataset.equations.map((e) => e.domain)))];
-  const filteredEquations =
-    selectedDomain === 'All'
-      ? dataset.equations
-      : dataset.equations.filter((e) => e.domain === selectedDomain);
+  // Map current topic's boxedEquations into EquationEntry[] for AI Tutors
+  const linkedEquations: EquationEntry[] = (currentTopic?.boxedEquations || []).map(
+    (beq, idx) => ({
+      id: `${currentTopic?.id}-eq-${idx}`,
+      name: beq.label,
+      latex: beq.latex,
+      domain: 'Mechanics',
+      units: beq.units,
+      symbolLegend: [],
+      intuition: currentTopic?.coreIntuition || '',
+    })
+  );
+
+  const domains = [
+    'All',
+    'Mechanics',
+    'Rotational Mechanics',
+    'Engineering Mechanics',
+    'Material Science',
+  ];
+
+  const filteredEquations = dataset.equations.filter((e) => {
+    const matchDomain = selectedDomain === 'All' || e.domain === selectedDomain;
+    const q = eqSearch.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      e.name.toLowerCase().includes(q) ||
+      e.intuition.toLowerCase().includes(q) ||
+      e.latex.toLowerCase().includes(q);
+    return matchDomain && matchSearch;
+  });
 
   // Grading calculations for active paper
   const secAScore = activePaper.sectionA.reduce(
@@ -194,7 +228,7 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
 
         <div className="flex items-center gap-3">
           <span className="hidden sm:inline font-mono-tech text-[11px] text-[#57524A]">
-            Semester 1 Master Guide • 16 Units • Basic → Advanced
+            3 Parts • 16 Units • {totalSubtopics} Sub-Topics
           </span>
           {activeSection === 'chapters' && !tutorOpen && (
             <button
@@ -209,99 +243,111 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* SECTION 1: 3-PANE CHAPTERS & NOTES WORKSPACE */}
+      {/* SECTION 1: 3-PANE INTERACTIVE REVISION TEXTBOOK */}
       {activeSection === 'chapters' && currentChapter && currentTopic && (
         <div className="flex flex-col xl:flex-row gap-6 items-start">
-          {/* LEFT SIDEBAR: Sticky 16-Unit Table of Contents */}
-          <aside className="w-full xl:w-72 shrink-0 xl:sticky xl:top-20 xl:max-h-[calc(100vh-110px)] flex flex-col rounded-2xl border border-[#141414]/15 bg-[#FBF9F4] overflow-hidden">
+          {/* LEFT SIDEBAR: 3-Part Hierarchical Table of Contents */}
+          <aside className="w-full xl:w-80 shrink-0 xl:sticky xl:top-20 xl:max-h-[calc(100vh-110px)] flex flex-col rounded-2xl border border-[#141414]/15 bg-[#FBF9F4] overflow-hidden">
             <div className="px-4 py-3 border-b border-[#141414]/12 bg-[#EDE6D6]/50 flex items-center justify-between">
               <span className="font-mono-tech text-[10px] uppercase tracking-[0.18em] text-[#141414] font-semibold">
                 Table of Contents
               </span>
               <span className="font-mono-tech text-[10px] text-[#57524A]">
-                {dataset.chapters.length} Units
+                {totalSubtopics} Topics
               </span>
             </div>
 
-            <div className="overflow-y-auto p-2.5 space-y-1.5 max-h-[380px] xl:max-h-none">
-              {dataset.chapters.map((ch) => {
-                const isActiveCh = ch.id === currentChapter.id;
+            <div className="overflow-y-auto p-2.5 space-y-4 max-h-[420px] xl:max-h-none">
+              {PART_SECTIONS.map((sec) => {
+                const partChapters = dataset.chapters.filter((c) => c.part === sec.part);
                 return (
-                  <div
-                    key={ch.id}
-                    className={`rounded-xl border transition-colors ${
-                      isActiveCh
-                        ? 'border-[#141414]/35 bg-[#F6F2E9]'
-                        : 'border-transparent hover:border-[#141414]/12 hover:bg-[#F6F2E9]/60'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedChapterId(ch.id);
-                        if (ch.topics[0]) setSelectedTopicId(ch.topics[0].id);
-                      }}
-                      className="w-full text-left px-3 py-2.5 flex items-start justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <span className="font-mono-tech text-[9px] uppercase tracking-[0.16em] text-[#B8332A] block">
-                          Unit {ch.number}
-                        </span>
-                        <h3 className="font-serif-display text-[15px] font-semibold text-[#141414] leading-snug">
-                          {ch.title}
-                        </h3>
+                  <div key={sec.part} className="space-y-1.5">
+                    <div className="px-2 py-1 border-b border-[#141414]/10">
+                      <div className="font-mono-tech text-[9px] uppercase tracking-[0.18em] text-[#B8332A] font-semibold">
+                        {sec.part}
                       </div>
-                      <ChevronRight
-                        className={`w-3.5 h-3.5 mt-1 shrink-0 text-[#57524A] transition-transform ${
-                          isActiveCh ? 'rotate-90 text-[#141414]' : ''
-                        }`}
-                      />
-                    </button>
+                      <div className="font-serif-display text-xs font-semibold text-[#57524A]">
+                        {sec.title}
+                      </div>
+                    </div>
 
-                    {isActiveCh && (
-                      <div className="px-2 pb-2.5 space-y-1 border-t border-[#141414]/10 pt-2">
-                        {ch.topics.map((topic) => {
-                          const activeTopic = topic.id === currentTopic.id;
-                          return (
-                            <button
-                              key={topic.id}
-                              type="button"
-                              onClick={() => setSelectedTopicId(topic.id)}
-                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] transition-colors flex items-center justify-between gap-2 ${
-                                activeTopic
-                                  ? 'bg-[#141414] text-[#F6F2E9] font-medium'
-                                  : 'text-[#57524A] hover:bg-[#EDE6D6]/70 hover:text-[#141414]'
-                              }`}
-                            >
-                              <span className="truncate">{topic.title}</span>
-                              <span
-                                className={`font-mono-tech text-[8px] px-1.5 py-0.5 rounded uppercase shrink-0 ${
-                                  activeTopic
-                                    ? 'bg-[#F6F2E9]/15 text-[#F6F2E9]'
-                                    : 'bg-[#EDE6D6] text-[#57524A]'
-                                }`}
-                              >
-                                {topic.level.slice(0, 3)}
+                    {partChapters.map((ch) => {
+                      const isActiveCh = ch.id === currentChapter.id;
+                      return (
+                        <div
+                          key={ch.id}
+                          className={`rounded-xl border transition-colors ${
+                            isActiveCh
+                              ? 'border-[#141414]/35 bg-[#F6F2E9]'
+                              : 'border-transparent hover:border-[#141414]/12 hover:bg-[#F6F2E9]/60'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedChapterId(ch.id);
+                              if (ch.topics[0]) setSelectedTopicId(ch.topics[0].id);
+                            }}
+                            className="w-full text-left px-3 py-2 flex items-start justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-mono-tech text-[9px] uppercase tracking-[0.16em] text-[#B8332A] block">
+                                Unit {ch.number}
                               </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                              <h3 className="font-serif-display text-[15px] font-semibold text-[#141414] leading-snug">
+                                {ch.title}
+                              </h3>
+                            </div>
+                            <ChevronRight
+                              className={`w-3.5 h-3.5 mt-1 shrink-0 text-[#57524A] transition-transform ${
+                                isActiveCh ? 'rotate-90 text-[#141414]' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {isActiveCh && (
+                            <div className="px-2 pb-2.5 space-y-1 border-t border-[#141414]/10 pt-2">
+                              {ch.topics.map((topic) => {
+                                const activeTopic = topic.id === currentTopic.id;
+                                return (
+                                  <button
+                                    key={topic.id}
+                                    type="button"
+                                    onClick={() => setSelectedTopicId(topic.id)}
+                                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] transition-colors flex items-center justify-between gap-2 ${
+                                      activeTopic
+                                        ? 'bg-[#141414] text-[#F6F2E9] font-medium'
+                                        : 'text-[#57524A] hover:bg-[#EDE6D6]/70 hover:text-[#141414]'
+                                    }`}
+                                  >
+                                    <span className="truncate">
+                                      <span className="font-mono-tech opacity-75 mr-1.5">
+                                        {topic.code}
+                                      </span>
+                                      {topic.title}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}
             </div>
           </aside>
 
-          {/* CENTER PANE: Pedagogical 5-Step Lesson & Interactive Simulations */}
+          {/* CENTER PANE: Textbook Teaching Layout */}
           <div className="flex-1 min-w-0 space-y-6">
             <div className="rounded-2xl border border-[#141414]/15 bg-[#FBF9F4] p-6 sm:p-8 space-y-7">
               {/* Header + Progression Badge */}
               <div className="space-y-2.5 border-b border-[#141414]/10 pb-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-mono-tech text-[11px] uppercase tracking-[0.18em] text-[#B8332A]">
-                    Unit {currentChapter.number} • {currentChapter.title}
+                  <div className="font-mono-tech text-[11px] uppercase tracking-[0.16em] text-[#B8332A]">
+                    {currentChapter.part} • Unit {currentChapter.number} • Topic {currentTopic.code}
                   </div>
                   <span
                     className={`font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] px-2.5 py-0.5 rounded-full border ${
@@ -313,64 +359,99 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
                 </div>
 
                 <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold text-[#141414] tracking-tight">
-                  {currentTopic.title}
+                  {currentTopic.code} {currentTopic.title}
                 </h2>
                 <p className="text-sm text-[#57524A] leading-relaxed">
                   <EditorialProse text={currentTopic.summary} />
                 </p>
               </div>
 
-              {/* 1. Core Intuition (The "Why" in Plain Language) */}
-              <div className="rounded-xl border border-[#141414]/15 bg-[#F6F2E9] p-4 sm:p-5 space-y-1.5">
-                <div className="flex items-center gap-2 font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#B8332A] font-semibold">
-                  <Lightbulb className="w-3.5 h-3.5" />
-                  <span>1. Core Intuition — The &ldquo;Why&rdquo;</span>
-                </div>
-                <p className="text-sm leading-relaxed text-[#141414]">
-                  <EditorialProse text={currentTopic.coreIntuition} />
-                </p>
-              </div>
+              {/* Embedded Collapsible In-Chapter Groq AI Tutor (Collapsed by Default) */}
+              <InlineChapterAiTutor
+                currentChapter={currentChapter}
+                currentTopic={currentTopic}
+                linkedEquations={linkedEquations}
+              />
 
-              {/* 2. Real-World Conceptual Example (Before Formulas) */}
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#EFECE4]/60 p-4 sm:p-5 space-y-1.5">
-                <div className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#57524A] font-semibold">
-                  2. Real-World Conceptual Example
+              {/* 1. Concept & Intuition */}
+              <div className="space-y-4">
+                <div className="rounded-xl border border-[#141414]/15 bg-[#F6F2E9] p-4 sm:p-5 space-y-1.5">
+                  <div className="flex items-center gap-2 font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#B8332A] font-semibold">
+                    <Lightbulb className="w-3.5 h-3.5" />
+                    <span>Concept &amp; Intuition</span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-[#141414]">
+                    <EditorialProse text={currentTopic.coreIntuition} />
+                  </p>
                 </div>
-                <p className="text-sm leading-relaxed text-[#141414]/90">
-                  <EditorialProse text={currentTopic.realWorldExample} />
-                </p>
-              </div>
 
-              {/* 3. Concept Breakdown Notes */}
-              <div className="space-y-3">
-                <div className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#57524A] font-semibold">
-                  3. First-Principles Breakdown ({currentTopic.level})
-                </div>
-                <div className="space-y-3 text-[15px] leading-[1.75] text-[#141414]/90">
-                  {currentTopic.notes.map((paragraph, idx) => (
-                    <p key={idx}>
-                      <EditorialProse text={paragraph} />
-                    </p>
-                  ))}
-                </div>
-              </div>
-
-              {/* 4. Governing Equations & Symbol Breakdown */}
-              {linkedEquations.length > 0 && (
-                <div className="pt-4 border-t border-[#141414]/10 space-y-3">
+                <div className="rounded-xl border border-[#D8D3C8] bg-[#EFECE4]/60 p-4 sm:p-5 space-y-1.5">
                   <div className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#57524A] font-semibold">
-                    4. Governing Equations &amp; Symbol Breakdown
+                    Engineering &amp; Real-World Application
+                  </div>
+                  <p className="text-sm leading-relaxed text-[#141414]/90">
+                    <EditorialProse text={currentTopic.realWorldExample} />
+                  </p>
+                </div>
+
+                {currentTopic.notes.length > 0 && (
+                  <ul className="list-disc pl-5 space-y-2 text-[14.5px] leading-relaxed text-[#141414]/90">
+                    {currentTopic.notes.map((n, idx) => (
+                      <li key={idx}>
+                        <EditorialProse text={n} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* 2. Comparison Table / Reference Chart */}
+              {currentTopic.table && (
+                <div className="space-y-2.5 pt-2">
+                  <div className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#57524A] font-semibold">
+                    {currentTopic.table.title}
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-[#141414]/15">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#EDE6D6]/70 border-b border-[#141414]/15 font-mono-tech uppercase text-[10px] text-[#141414]">
+                        <tr>
+                          {currentTopic.table.headers.map((h, hIdx) => (
+                            <th key={hIdx} className="px-4 py-2.5 font-semibold">
+                              {h}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#141414]/10 bg-[#F6F2E9]/50">
+                        {currentTopic.table.rows.map((row, rIdx) => (
+                          <tr key={rIdx}>
+                            {row.map((cell, cIdx) => (
+                              <td key={cIdx} className="px-4 py-2.5 text-[#141414]/90">
+                                <EditorialProse text={cell} />
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Highlighted Boxed Governing Equations (KaTeX) */}
+              {currentTopic.boxedEquations.length > 0 && (
+                <div className="pt-2 space-y-3">
+                  <div className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#57524A] font-semibold">
+                    Governing Equations
                   </div>
                   <div className="grid grid-cols-1 gap-3">
-                    {linkedEquations.map((eq) => (
+                    {currentTopic.boxedEquations.map((eq, idx) => (
                       <div
-                        key={eq.id}
-                        className="p-4 rounded-xl border border-[#141414]/15 bg-[#F6F2E9] space-y-2.5"
+                        key={idx}
+                        className="p-4 rounded-xl border-2 border-[#141414]/20 bg-[#F6F2E9] space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#141414]">
-                            {eq.name}
-                          </span>
+                          <span className="text-xs font-semibold text-[#141414]">{eq.label}</span>
                           <span className="font-mono-tech text-[10px] text-[#57524A]">
                             SI: {eq.units}
                           </span>
@@ -378,30 +459,19 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
                         <div className="py-2 px-3 rounded-lg bg-[#FBF9F4] border border-[#141414]/10 overflow-x-auto text-center">
                           <KatexFormula latex={eq.latex} displayMode />
                         </div>
-                        {eq.symbolLegend.length > 0 && (
-                          <div className="flex flex-wrap gap-3 text-xs text-[#57524A]">
-                            {eq.symbolLegend.map((sym, sIdx) => (
-                              <span key={sIdx} className="inline-flex items-center gap-1.5">
-                                <span className="px-1.5 py-0.5 rounded bg-[#EDE6D6] text-[#141414] font-mono-tech text-[11px]">
-                                  <KatexFormula latex={sym.symbol} />
-                                </span>
-                                <span>{sym.meaning}</span>
-                              </span>
-                            ))}
-                          </div>
-                        )}
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* 5. Step-by-Step Worked Exam Example */}
+              {/* 4. Solved Numerical Example + Live Interactive Example Simulation */}
               {currentTopic.workedExamples.length > 0 && (
-                <div className="pt-4 border-t border-[#141414]/10 space-y-4">
-                  <div className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#57524A] font-semibold">
-                    5. Step-by-Step Worked Exam Example
+                <div className="pt-4 border-t border-[#141414]/12 space-y-5">
+                  <div className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#B8332A] font-semibold">
+                    Solved Numerical Example &amp; Live Interactive Simulation
                   </div>
+
                   {currentTopic.workedExamples.map((ex) => (
                     <div
                       key={ex.id}
@@ -412,7 +482,7 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
                       </h4>
                       <div className="text-sm text-[#141414]/90 leading-relaxed">
                         <strong className="font-mono-tech text-[11px] uppercase text-[#B8332A] mr-2">
-                          Question:
+                          Problem:
                         </strong>
                         <EditorialProse text={ex.question} />
                       </div>
@@ -431,6 +501,12 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
                           ))}
                         </div>
                       )}
+                      <div className="text-xs text-[#57524A]">
+                        <strong className="font-mono-tech uppercase text-[#141414] mr-1.5">
+                          Formula:
+                        </strong>
+                        <EditorialProse text={ex.formula} />
+                      </div>
                       <ol className="space-y-2 pt-2 border-t border-[#141414]/10">
                         {ex.steps.map((step, sIdx) => (
                           <li key={sIdx} className="flex gap-2.5 text-sm text-[#57524A]">
@@ -443,24 +519,20 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
                           </li>
                         ))}
                       </ol>
-                      <div className="pt-2 border-t border-[#141414]/10 text-sm font-semibold text-[#141414]">
-                        Final Answer: <EditorialProse text={ex.finalAnswer} />
+                      <div className="pt-2.5 border-t border-[#141414]/10">
+                        <span className="inline-block px-3 py-1 rounded-lg bg-[#141414] text-[#F6F2E9] text-xs font-medium">
+                          Final Answer: <EditorialProse text={ex.finalAnswer} />
+                        </span>
                       </div>
                     </div>
                   ))}
+
+                  <TopicExampleSimulator
+                    simConfig={currentTopic.simConfig}
+                    workedExample={currentTopic.workedExamples[0]}
+                  />
                 </div>
               )}
-
-              {/* 6. Working Interactive Simulation Pre-loaded With Unit's Worked Example */}
-              <div className="pt-4 border-t border-[#141414]/10 space-y-3">
-                <div className="font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#57524A] font-semibold">
-                  6. Interactive Worked Example Simulator (Unit {currentChapter.number})
-                </div>
-                <ExampleSimulationCanvas
-                  unitId={currentChapter.id}
-                  workedExample={currentTopic.workedExamples[0]}
-                />
-              </div>
             </div>
           </div>
 
@@ -475,34 +547,46 @@ export const PhysicsWorkspace: React.FC<PhysicsWorkspaceProps> = ({
         </div>
       )}
 
-      {/* SECTION 2: EQUATIONS & CONSTANTS */}
+      {/* SECTION 2: FINAL REVISION FORMULA SHEET (4 CATEGORIES, 41 FORMULAS) */}
       {activeSection === 'equations' && (
         <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="font-serif-display text-3xl font-semibold text-[#141414]">
-                Applied Physics Formula Sheet (Units 01–16)
+                Final Revision Formula Sheet
               </h2>
               <p className="text-sm text-[#57524A] mt-1">
-                Every governing equation across all 16 units with SI units, symbol legends, and physical intuition.
+                41 essential formulas organized across Mechanics (18), Rotational Mechanics (12), Engineering Mechanics (5), and Material Science (6).
               </p>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {domains.map((dom) => (
-                <button
-                  key={dom}
-                  type="button"
-                  onClick={() => setSelectedDomain(dom)}
-                  className={`px-3 py-1 rounded-full text-xs font-mono-tech transition-colors ${
-                    selectedDomain === dom
-                      ? 'bg-[#141414] text-[#F6F2E9]'
-                      : 'border border-[#141414]/20 bg-[#FBF9F4] text-[#57524A] hover:text-[#141414]'
-                  }`}
-                >
-                  {dom}
-                </button>
-              ))}
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-[#57524A] absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={eqSearch}
+                onChange={(e) => setEqSearch(e.target.value)}
+                placeholder="Search formulas..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-full border border-[#141414]/20 bg-[#FBF9F4] text-xs focus:outline-none focus:border-[#141414]"
+              />
             </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {domains.map((dom) => (
+              <button
+                key={dom}
+                type="button"
+                onClick={() => setSelectedDomain(dom)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-mono-tech transition-colors ${
+                  selectedDomain === dom
+                    ? 'bg-[#141414] text-[#F6F2E9]'
+                    : 'border border-[#141414]/20 bg-[#FBF9F4] text-[#57524A] hover:text-[#141414]'
+                }`}
+              >
+                {dom}
+              </button>
+            ))}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
